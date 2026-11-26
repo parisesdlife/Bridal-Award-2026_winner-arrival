@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Winner Arrival Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"></script>
+<style>
+  /* ===== THEME: change colours here ===== */
+  :root{
+    --bg:#F3F6FB;        /* page background (cool white) */
+    --paper:#FFFFFF;     /* cards */
+    --wine:#14284B;      /* header / primary (navy) */
+    --wine-2:#1F3A6B;    /* hover */
+    --gold:#6E93D6;      /* accent (sky blue) */
+    --gold-soft:#C8D6EE; /* soft accent */
+    --blush:#E8EEF8;    /* soft highlight */
+    --ink:#17202E;
+    --muted:#6B778A;
+    --line:#DCE3EE;
+    --ok:#3F7A5A;
+    --ok-bg:#E6F1EA;
+    --warn:#C27A2C;
+    --bad:#B23A48;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{font-family:"Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;line-height:1.5}
+  button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+  .serif{font-family:"Noto Serif TC",Georgia,serif}
+
+  header{background:var(--wine);color:#fff;padding:env(safe-area-inset-top) 0 0;border-bottom:3px solid var(--gold)}
+  .wrap{max-width:880px;margin:0 auto;padding:0 16px}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0 14px}
+  .brand small{display:block;letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:var(--gold-soft)}
+  .brand h1{font-size:22px;font-weight:700;letter-spacing:.02em}
+  .head-actions{display:flex;align-items:center;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:#7BD6A0;box-shadow:0 0 0 0 rgba(123,214,160,.7);animation:pulse 2s infinite}
+  .dot.syncing{background:var(--gold-soft);animation:none}
+  .dot.error{background:#FF8A8A;animation:none}
+  @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(123,214,160,0)}100%{box-shadow:0 0 0 0 rgba(123,214,160,0)}}
+  .icon-btn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center;font-size:16px;color:#fff}
+  .icon-btn:hover{background:rgba(255,255,255,.22)}
+
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:4px 0 16px}
+  .stat{background:rgba(255,255,255,.08);border:1px solid rgba(234,217,190,.25);border-radius:12px;padding:10px 12px}
+  .stat b{display:block;font-family:"Noto Serif TC",serif;font-size:26px;line-height:1.1}
+  .stat span{font-size:12px;color:var(--gold-soft);letter-spacing:.04em}
+  .progress{height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:18px}
+  .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),#A9C1EE);transition:width .5s ease}
+
+  .toolbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 10px}
+  .search{width:100%;padding:13px 16px;border:1px solid var(--line);border-radius:12px;font:inherit;background:var(--paper);outline:none}
+  .search:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+  .tabs{display:flex;gap:8px;margin-top:10px}
+  .tab{flex:1;padding:9px 6px;border-radius:10px;border:1px solid var(--line);background:var(--paper);font-size:14px;color:var(--muted)}
+  .tab.on{background:var(--wine);border-color:var(--wine);color:#fff}
+  .tab em{font-style:normal;opacity:.75;margin-left:4px;font-size:12px}
+
+  .list{display:grid;gap:10px;padding:6px 0 80px}
+  .card{background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--gold-soft);border-radius:var(--radius);padding:14px 14px 14px 16px;display:flex;align-items:center;gap:12px;transition:background .4s,border-color .4s}
+  .card.arrived{border-left-color:var(--ok);background:linear-gradient(0deg,var(--ok-bg),#fff 80%)}
+  .card.fresh{animation:flash 2.4s ease}
+  @keyframes flash{0%{background:var(--gold-soft);transform:scale(1.015)}100%{transform:none}}
+  .info{flex:1;min-width:0}
+  .name{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+  .sub{font-size:13px;color:var(--muted);margin-top:2px;display:flex;gap:10px;flex-wrap:wrap}
+  .sub .t{color:var(--wine);font-weight:500}
+  .action{flex:none;min-width:112px;text-align:center}
+  .btn{display:inline-block;width:100%;padding:12px 14px;border-radius:12px;background:var(--wine);color:#fff;font-weight:700;letter-spacing:.02em;transition:background .15s,transform .05s}
+  .btn:hover{background:var(--wine-2)}
+  .btn:active{transform:scale(.97)}
+  .done{font-size:13px;color:var(--ok);font-weight:700}
+  .undo{display:block;margin:2px auto 0;font-size:12px;color:var(--muted);text-decoration:underline;padding:4px 8px}
+
+  .empty,.msg{text-align:center;color:var(--muted);padding:40px 16px}
+  .gate{max-width:440px;margin:12vh auto;padding:32px 24px;background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:var(--radius);text-align:center}
+  .gate h2{font-family:"Noto Serif TC",serif;color:var(--wine);margin-bottom:8px}
+  .gate p{color:var(--muted);margin-bottom:20px;font-size:14px}
+  .err{background:#FBECEE;border:1px solid #F0C6CB;color:var(--bad);border-radius:12px;padding:12px 14px;font-size:13px;margin:12px 0;overflow-wrap:anywhere}
+
+  .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.3s;z-index:20;max-width:90vw}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.bad{background:var(--bad)}
+  .hidden{display:none!important}
+  @media(min-width:640px){.name{font-size:18px}.list{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+
+<!-- ===== Sign-in / setup gate ===== -->
+<div id="gate" class="gate hidden">
+  <h2>Winner Arrival Board</h2>
+  <p id="gateText">Staff sign-in required. Use the Microsoft account that has access to the workbook.</p>
+  <div id="gateErr" class="err hidden"></div>
+  <button class="btn" id="signInBtn">Sign in with Microsoft</button>
+</div>
+
+<!-- ===== Main app ===== -->
+<div id="app" class="hidden">
+  <header>
+    <div class="wrap">
+      <div class="head">
+        <div class="brand">
+          <small id="subtitle">On-site check-in</small>
+          <h1 class="serif"><span id="title">Winner Arrival Board</span></h1>
+        </div>
+        <div class="head-actions">
+          <span class="pill"><span class="dot syncing" id="dot"></span><span id="statusText">Connecting…</span></span>
+          <button class="icon-btn" id="refreshBtn" title="Refresh now" aria-label="Refresh">⟳</button>
+          <button class="icon-btn" id="signOutBtn" title="Sign out" aria-label="Sign out">⏻</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sTotal">0</b><span>Total</span></div>
+        <div class="stat"><b id="sArrived">0</b><span>Arrived</span></div>
+        <div class="stat"><b id="sPending">0</b><span>Not yet</span></div>
+      </div>
+      <div class="progress"><i id="bar"></i></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <input class="search" id="search" type="search" placeholder="Search merchant…" autocomplete="off">
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-f="all">All<em id="cAll">0</em></button>
+        <button class="tab" data-f="pending">Not yet<em id="cPending">0</em></button>
+        <button class="tab" data-f="arrived">Arrived<em id="cArrived">0</em></button>
+      </div>
+    </div>
+    <div id="fatal" class="err hidden"></div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty hidden">No matching merchants.</div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   CONFIG — edit this block only
+   ===================================================================== */
+const CONFIG = {
+  // The 39 merchants. Used when the board runs standalone (no Azure client ID yet);
+  // check-ins are then saved in this browser only. Once you connect OneDrive, the Excel table is used instead.
+  merchants: [
+    "香港四季酒店","香港富麗敦海洋公園酒店","港島海逸君綽酒店","香港瑰麗酒店","香港嘉里酒店","香港喜來登酒店",
+    "香港黃金海岸酒店","洲至奢選香港WM酒店","香港迪士尼樂園酒店","星海薈（銅鑼灣店）","會所一號．淺水灣","會所一號．德藝會",
+    "國金軒 The Mira","六公館HEXA","天澄閣中菜廳 (海韻軒海景酒店)","金鷺湖","北京樓 (新都會廣場)","美心皇宮 (沙田大會堂店)",
+    "香港尖沙咀金普頓酒店","黃金海岸鄉村俱樂部．遊艇會","淺水灣影灣園露台餐廳","Aqua","香港愉景灣酒店 - 海濱禮堂","My Garden (四季薈)",
+    "周大福珠寶","周生生","Cartier","I-PRIMO","奇華餅家","BLOOMS & BLOSSOMS","冠南華","Simply Love Wedding",
+    "LUXE Tuxedo Ltd","My Memory MMHK","Pixel Hall Productions","Jewel Castle","化妝菇","安記海味有限公司","香港麗思卡爾頓酒店"
+  ],
+
+  // Azure app registration (Application/client ID). Leave as-is to run standalone.
+  clientId: "YOUR-APP-CLIENT-ID",
+
+  // "common" = work/school + personal accounts. Or use your tenant ID / "organizations" / "consumers".
+  authority: "https://login.microsoftonline.com/common",
+
+  // WHERE IS THE WORKBOOK? Use ONE of the two:
+  //  A) File in the signed-in user's own OneDrive (path from OneDrive root)
+  filePath: "/Winners.xlsx",
+  //  B) A OneDrive/SharePoint "share" link (put the full link here and it overrides filePath)
+  shareUrl: "",
+
+  // Name of the Excel TABLE (Table Design > Table Name). Data must be formatted as a table.
+  tableName: "WinnerTable",
+
+  // Column headers in your table (case-insensitive). arrivedAt is optional ("" to skip).
+  columns: {
+    name:      "Merchant",
+    arrived:   "Arrived",
+    arrivedAt: "Arrived At"
+  },
+
+  pollSeconds: 10,                       // how often to re-read the sheet
+  title: "Winner Arrival Board",
+  subtitle: "On-site check-in"
+};
+/* ===================================================================== */
+
+const LOCAL = CONFIG.clientId.startsWith("YOUR-");
+const $ = s => document.querySelector(s);
+const state = { rows: [], meta: null, filter: "all", q: "", first: true, inflight: 0, timer: null };
+let msalApp = null;
+
+/* ---------- helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const nowHHMM = () => { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const clockStr = () => { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()); };
+function colToNum(s){ let n = 0; for (const c of s) n = n * 26 + (c.charCodeAt(0) - 64); return n; }
+function numToCol(n){ let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function isArrived(v){
+  if (v === true) return true;
+  return ["yes","y","true","1","arrived","✓","✔","x"].includes(String(v ?? "").trim().toLowerCase());
+}
+function toast(msg, bad){
+  const t = $("#toast"); t.textContent = msg; t.classList.toggle("bad", !!bad); t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2800);
+}
+function setStatus(kind, extra){
+  const dot = $("#dot"), txt = $("#statusText");
+  dot.className = "dot" + (kind === "ok" ? "" : " " + kind);
+  txt.textContent = kind === "ok" ? "Live · " + clockStr()
+                  : kind === "syncing" ? "Syncing…"
+                  : "Offline – retrying";
+  if (kind === "error" && extra){ const f = $("#fatal"); f.textContent = friendlyError(extra); f.classList.remove("hidden"); }
+  if (kind === "ok") $("#fatal").classList.add("hidden");
+}
+function friendlyError(msg){
+  if (/^404|ItemNotFound|could not be found/i.test(msg)) return "Can't find the workbook or table. Check filePath/shareUrl and tableName in CONFIG. (" + msg + ")";
+  if (/^40[13]|Access|Forbidden|denied/i.test(msg)) return "No permission to this file with the signed-in account. (" + msg + ")";
+  return msg;
+}
+
+/* ---------- Microsoft Graph ---------- */
+const SCOPES = ["Files.ReadWrite.All"];
+
+function itemBase(){
+  if (CONFIG.shareUrl){
+    const b64 = btoa(unescape(encodeURIComponent(CONFIG.shareUrl))).replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+    return "/shares/u!" + b64 + "/driveItem";
+  }
+  return "/me/drive/root:" + encodeURI(CONFIG.filePath) + ":";
+}
+async function getToken(){
+  const account = msalApp.getActiveAccount();
+  try {
+    const r = await msalApp.acquireTokenSilent({ scopes: SCOPES, account });
+    return r.accessToken;
+  } catch (e) {
+    await msalApp.acquireTokenRedirect({ scopes: SCOPES, account });
+    throw new Error("Re-authenticating…");
+  }
+}
+async function graph(path, opts = {}){
+  const token = await getToken();
+  const res = await fetch("https://graph.microsoft.com/v1.0" + path, {
+    ...opts,
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...(opts.headers || {}) }
+  });
+  if (!res.ok){
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = (j.error && j.error.message) || msg; } catch (_) {}
+    throw new Error(res.status + ": " + msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function fetchTable(){
+  const url = itemBase() + "/workbook/tables/" + encodeURIComponent(CONFIG.tableName) + "/range?$select=address,values,text";
+  const r = await graph(url);
+  const C = CONFIG.columns;
+  const header = r.values[0].map(h => String(h).trim().toLowerCase());
+  const find = n => n ? header.indexOf(String(n).trim().toLowerCase()) : -1;
+  const idx = { name: find(C.name), arrived: find(C.arrived), arrivedAt: find(C.arrivedAt) };
+  if (idx.name < 0 || idx.arrived < 0)
+    throw new Error('Table needs columns "' + C.name + '" and "' + C.arrived + '". Found: ' + r.values[0].join(", "));
+
+  const i = r.address.lastIndexOf("!");
+  let sheet = r.address.slice(0, i);
+  if (sheet.startsWith("'")) sheet = sheet.slice(1, -1).replace(/''/g, "'");
+  const m = r.address.slice(i + 1).match(/^\$?([A-Z]+)\$?(\d+)/);
+  const meta = { sheet, startCol: colToNum(m[1]), startRow: +m[2], idx };
+
+  const txt = (row, c) => c >= 0 ? String(r.text[row][c] ?? "").trim() : "";
+  const rows = r.values.slice(1).map((v, k) => ({
+    i: k,
+    name: txt(k + 1, idx.name),
+    arrived: isArrived(v[idx.arrived]),
+    arrivedAt: txt(k + 1, idx.arrivedAt)
+  })).filter(x => x.name);
+  return { meta, rows };
+}
+async function writeCell(bodyIndex, colIdx, value){
+  const m = state.meta;
+  const addr = numToCol(m.startCol + colIdx) + (m.startRow + 1 + bodyIndex);
+  const path = itemBase() + "/workbook/worksheets/" + encodeURIComponent(m.sheet) + "/range(address='" + addr + "')";
+  await graph(path, { method: "PATCH", body: JSON.stringify({ values: [[value]] }) });
+}
+
+/* ---------- standalone (browser-only) data ---------- */
+const LS_KEY = "winnerArrivals";
+function readSaved(){ try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (_) { return {}; } }
+function saveLocal(){
+  try {
+    const o = {};
+    state.rows.forEach(r => { if (r.arrived) o[r.name] = r.arrivedAt; });
+    localStorage.setItem(LS_KEY, JSON.stringify(o));
+  } catch (_) {}
+}
+function localData(){
+  const saved = readSaved();
+  return { meta: { local: true }, rows: CONFIG.merchants.map((n, i) => ({ i, name: n, arrived: n in saved, arrivedAt: saved[n] || "" })) };
+}
+
+/* ---------- data load / poll ---------- */
+function applyData(d){
+  const old = new Map(state.rows.map(r => [r.name + "|" + r.i, r]));
+  const fresh = [];
+  d.rows.forEach(r => {
+    const o = old.get(r.name + "|" + r.i);
+    if (!state.first && o && !o.arrived && r.arrived){ r.fresh = true; fresh.push(r.name); }
+  });
+  state.rows = d.rows; state.meta = d.meta; state.first = false;
+  render();
+  if (fresh.length) toast("Arrived: " + fresh.join(", "));
+}
+async function load(manual){
+  if (LOCAL) return;
+  if (state.inflight > 0 && !manual) return;
+  try {
+    setStatus("syncing");
+    applyData(await fetchTable());
+    setStatus("ok");
+  } catch (e) { setStatus("error", e.message); }
+}
+function startPolling(){
+  clearInterval(state.timer);
+  state.timer = setInterval(() => { if (!document.hidden) load(); }, Math.max(3, CONFIG.pollSeconds) * 1000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(true); });
+
+/* ---------- check in / undo ---------- */
+async function setArrived(row, val){
+  const prev = { arrived: row.arrived, arrivedAt: row.arrivedAt };
+  row.arrived = val; row.arrivedAt = val ? nowHHMM() : ""; row.fresh = false;
+  render();
+  if (LOCAL){ saveLocal(); toast(val ? row.name + " checked in" : "Check-in undone"); return; }
+  state.inflight++;
+  try {
+    const ix = state.meta.idx;
+    await writeCell(row.i, ix.arrived, val ? "Yes" : "");
+    if (ix.arrivedAt >= 0) await writeCell(row.i, ix.arrivedAt, val ? row.arrivedAt : "");
+    toast(val ? row.name + " checked in" : "Check-in undone");
+    setStatus("ok");
+  } catch (e) {
+    row.arrived = prev.arrived; row.arrivedAt = prev.arrivedAt; render();
+    toast("Could not save – " + e.message, true);
+    setStatus("error", e.message);
+  } finally { state.inflight--; }
+}
+
+/* ---------- render ---------- */
+function render(){
+  const rows = state.rows;
+  const total = rows.length, arrived = rows.filter(r => r.arrived).length, pending = total - arrived;
+  $("#sTotal").textContent = total; $("#sArrived").textContent = arrived; $("#sPending").textContent = pending;
+  $("#cAll").textContent = total; $("#cArrived").textContent = arrived; $("#cPending").textContent = pending;
+  $("#bar").style.width = (total ? Math.round(arrived / total * 100) : 0) + "%";
+
+  const q = state.q.trim().toLowerCase();
+  const shown = rows.filter(r =>
+    (state.filter === "all" || (state.filter === "arrived") === r.arrived) &&
+    (!q || r.name.toLowerCase().includes(q)));
+
+  const list = $("#list"); list.textContent = "";
+  shown.forEach(r => {
+    const card = document.createElement("div");
+    card.className = "card" + (r.arrived ? " arrived" : "") + (r.fresh ? " fresh" : "");
+
+    const info = document.createElement("div"); info.className = "info";
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = r.name;
+    info.append(nm);
+
+    const act = document.createElement("div"); act.className = "action";
+    if (r.arrived){
+      const d = document.createElement("div"); d.className = "done"; d.textContent = "✓ Arrived" + (r.arrivedAt ? " " + r.arrivedAt : "");
+      const u = document.createElement("button"); u.className = "undo"; u.textContent = "Undo";
+      u.onclick = () => setArrived(r, false);
+      act.append(d, u);
+    } else {
+      const b = document.createElement("button"); b.className = "btn"; b.textContent = "Check in";
+      b.onclick = () => setArrived(r, true);
+      act.append(b);
+    }
+    card.append(info, act); list.appendChild(card);
+  });
+  $("#empty").classList.toggle("hidden", shown.length > 0);
+}
+
+/* ---------- UI wiring ---------- */
+$("#search").addEventListener("input", e => { state.q = e.target.value; render(); });
+$("#tabs").addEventListener("click", e => {
+  const b = e.target.closest(".tab"); if (!b) return;
+  state.filter = b.dataset.f;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t === b));
+  render();
+});
+$("#refreshBtn").onclick = () => load(true);
+$("#signOutBtn").onclick = () => {
+  msalApp.logoutRedirect({ account: msalApp.getActiveAccount() });
+};
+
+function showGate(err){
+  $("#app").classList.add("hidden"); $("#gate").classList.remove("hidden");
+  if (err){ const g = $("#gateErr"); g.textContent = err; g.classList.remove("hidden"); }
+}
+function startApp(){
+  $("#gate").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#title").textContent = CONFIG.title; $("#subtitle").textContent = CONFIG.subtitle;
+  document.title = CONFIG.title;
+  if (LOCAL){
+    $("#refreshBtn").classList.add("hidden"); $("#signOutBtn").classList.add("hidden");
+    applyData(localData()); setStatus("ok");
+    $("#statusText").textContent = "Ready";
+    return;
+  }
+  load(true); startPolling();
+}
+
+/* ---------- boot ---------- */
+(async function boot(){
+  if (LOCAL){ startApp(); return; }
+  try {
+    msalApp = new msal.PublicClientApplication({
+      auth: { clientId: CONFIG.clientId, authority: CONFIG.authority, redirectUri: window.location.origin },
+      cache: { cacheLocation: "localStorage" }
+    });
+    const res = await msalApp.handleRedirectPromise();
+    if (res && res.account) msalApp.setActiveAccount(res.account);
+    const acc = msalApp.getActiveAccount() || msalApp.getAllAccounts()[0];
+    if (acc){ msalApp.setActiveAccount(acc); startApp(); }
+    else {
+      showGate();
+      $("#signInBtn").onclick = () => msalApp.loginRedirect({ scopes: SCOPES });
+    }
+  } catch (e) {
+    showGate("Sign-in setup problem: " + e.message);
+    $("#signInBtn").onclick = () => location.reload();
+  }
+})();
+</script>
+</body>
+</html>
